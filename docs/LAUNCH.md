@@ -30,6 +30,8 @@ Update later with `docker compose up -d --build`. Running readings get 25 second
 
 No server to look after. The address, storage folder and visitor addresses are found by themselves.
 
+**One click:** open https://railway.com/deploy/PxPG6z, enter `ADMIN_EMAILS` and `ANTHROPIC_API_KEY`, Deploy. Then continue at step 5. By hand instead:
+
 1. Railway: **New project**, **GitHub repo**, `quote-desk`. It builds from the `Dockerfile`.
 2. Right-click the service, **Attach Volume**, mount path `/data`.
 3. Service **Settings**, **Networking**, **Generate Domain**. Open the address: a page lists what is still missing.
@@ -45,10 +47,6 @@ The service is now in **private mode**: only `ADMIN_EMAILS` can sign up and sear
 - **Visitor addresses:** the Operator page must show your own address. If it does not, tell whoever looks after the code before opening.
 - Leave replicas at one. An update means a short pause.
 - There is no `railway.json`: Railway stops reading it on 1 January 2027.
-
-### A real one-click button
-
-Once the project runs: project **Settings**, **Generate Template from Project**. Mark `ADMIN_EMAILS` and `ANTHROPIC_API_KEY` as required and **remove their values**. The template's link then sets up the service, volume and address in one go, for example for a second, separate copy.
 
 ## Backups
 

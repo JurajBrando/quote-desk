@@ -16,7 +16,11 @@ Open http://127.0.0.1:8099. This copy uses a stand-in instead of the AI: every d
 
 ## Put it online
 
-**Railway:** new project from this repository, attach a volume at `/data`, generate a domain, open it. A page tells you the two settings to paste. Steps in [docs/LAUNCH.md](docs/LAUNCH.md#railway).
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/PxPG6z)
+
+The button asks for your e-mail and an Anthropic API key and sets up the storage and web address itself.
+
+**Railway by hand:** new project from this repository, attach a volume at `/data`, generate a domain, open it. A page tells you the two settings to paste. Steps in [docs/LAUNCH.md](docs/LAUNCH.md#railway).
 
 **Your own server:** see [docs/LAUNCH.md](docs/LAUNCH.md). In short: a small server with Docker, a domain, an Anthropic API key and an e-mail account, then `docker compose up -d --build`.
 
