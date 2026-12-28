@@ -1,0 +1,13 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f3f5f7);--soft:light-dark(#f1f2f4,#1b2127);--line:light-dark(#d5d9de,#343c45);--mute:light-dark(#56606b,#a3adb8);--hot:#ffd84a;--red:light-dark(#b3261e,#ff8a80);--ok:light-dark(#17693a,#7fd6a0)}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 "Manrope Variable",Manrope,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.15;margin:0;font-weight:700}h2{font-size:22px}h3{font-size:16px}p{margin:0}a{color:inherit;text-underline-offset:3px}img{max-width:100%}
+button,input,select,textarea{font:inherit;color:inherit}
+button,.btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 16px;border:1.5px solid var(--ink);background:transparent;border-radius:6px;font-weight:600;cursor:pointer;text-decoration:none}
+button:hover,.btn:hover{background:var(--soft)}button.main,.btn.main{background:var(--ink);color:var(--bg)}button.main:hover,.btn.main:hover{opacity:.85}
+button.bare{border-color:transparent;padding-inline:8px;text-decoration:underline;text-underline-offset:3px}button:disabled{opacity:.45;cursor:default}
+input,select,textarea{width:100%;min-height:44px;padding:8px 10px;border:1px solid light-dark(#8a939d,#5d6874);border-radius:6px;background:var(--bg)}textarea{resize:vertical}input[type=checkbox]{width:22px;min-height:22px;flex:none}
+:focus-visible{outline:3px solid var(--hot);outline-offset:1px;box-shadow:0 0 0 1px var(--ink)}
+label{display:grid;gap:4px;font-size:14px;font-weight:600}label.tick{display:flex;gap:10px;align-items:start;font-weight:500}.mute{color:var(--mute)}.small{font-size:14px}.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.wrap{max-width:1320px;margin:auto;padding-inline:max(16px,3vw)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}

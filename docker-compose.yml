@@ -1,0 +1,19 @@
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      TRUST_PROXY: "1"
+    volumes: ["qd-data:/data"]
+    stop_grace_period: 40s
+    logging: { driver: json-file, options: { max-size: "20m", max-file: "5" } }
+  web:
+    image: caddy:2
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN in .env, for example ponuky.example.sk}
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy-data:/data"]
+    depends_on: [app]
+volumes: { qd-data: {}, caddy-data: {} }
