@@ -16,7 +16,9 @@ Open http://127.0.0.1:8099. This copy uses a stand-in instead of the AI: every d
 
 ## Put it online
 
-See [docs/LAUNCH.md](docs/LAUNCH.md). In short: a small server with Docker, a domain, an Anthropic API key and an e-mail account, then `docker compose up -d --build`.
+**Railway:** new project from this repository, attach a volume at `/data`, generate a domain, open it. A page tells you the two settings to paste. Steps in [docs/LAUNCH.md](docs/LAUNCH.md#railway).
+
+**Your own server:** see [docs/LAUNCH.md](docs/LAUNCH.md). In short: a small server with Docker, a domain, an Anthropic API key and an e-mail account, then `docker compose up -d --build`.
 
 ## Tests
 

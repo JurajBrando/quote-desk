@@ -16,4 +16,4 @@ RUN mkdir -p /data && chown node:node /data
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
 # A fresh volume belongs to root: hand it to the unprivileged user, then run as that user.
-ENTRYPOINT ["tini", "--", "sh", "-c", "chown node:node /data && exec gosu node node server/index.js"]
+ENTRYPOINT ["tini", "--", "sh", "-c", "chown node:node \"${RAILWAY_VOLUME_MOUNT_PATH:-/data}\" && exec gosu node node server/index.js"]

@@ -10,7 +10,7 @@ const DEFAULTS = { company: '', address: '', ico: '', vatid: '', phone: '', emai
 
 module.exports = async function build(cfg, over = {}) {
   const now = () => (over.now ? over.now() : Date.now());
-  const app = Fastify({ logger: over.logger ?? { level: cfg.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'], serializers: { req: r => ({ method: r.method, url: String(r.url).replace(/(\/(?:q|public)\/)[\w-]+/, '$1…'), ip: r.ip }) } }, trustProxy: cfg.proxy ? (a, hop) => hop < cfg.proxy : false, bodyLimit: 2 ** 20, genReqId: id, routerOptions: { maxParamLength: 200 } });
+  const app = Fastify({ logger: over.logger ?? { level: cfg.logLevel, redact: ['req.headers.cookie', 'req.headers.authorization'], serializers: { req: r => ({ method: r.method, url: String(r.url).replace(/(\/(?:q|public)\/)[\w-]+/, '$1…'), ip: r.ip }) } }, ...(cfg.rail ? { rewriteUrl: q => { const ip = q.headers['x-real-ip']; if (typeof ip === 'string' && ip) q.headers['x-forwarded-for'] = ip; else delete q.headers['x-forwarded-for']; return q.url; } } : {}), trustProxy: cfg.proxy ? (a, hop) => hop < cfg.proxy : false, bodyLimit: 2 ** 20, genReqId: id, routerOptions: { maxParamLength: 200 } });
   const db = open(cfg.data), mail = require('./mail.js')(cfg, app.log), ai = over.ai || require('./ai.js')(cfg), FILES = path.join(cfg.data, 'files');
   const stripe = cfg.stripe.key ? new (require('stripe'))(cfg.stripe.key, { maxNetworkRetries: 2, timeout: 20000, ...(cfg.stripe.host ? { host: new URL(cfg.stripe.host).hostname, port: new URL(cfg.stripe.host).port, protocol: 'http' } : {}) }) : null;
   const fail = (code, status = 400, extra) => Object.assign(new Error(code), { statusCode: status, code, extra, known: true });
@@ -67,6 +67,7 @@ module.exports = async function build(cfg, over = {}) {
   app.post('/api/signup', few(10, '1 hour'), async (req, rep) => {
     const b = req.body || {}, em = email(b.email), pw = pass(b.password), company = str(b.company, 120, 'need_company'), l = lang(b.lang);
     if (b.terms !== true) throw fail('need_terms');
+    if (cfg.closed.length && !cfg.admins.includes(em)) throw fail('not_open', 403);
     const old = db.get('SELECT * FROM users WHERE email=?', em), h = await hashPass(pw);
     if (old) { quiet(mail.exists(em, old.lang, `${cfg.url}/app#login`)); return { ok: true }; }   // same answer either way, so nobody can test who has an account
     // Nothing exists until the link is opened AND the password is repeated there. So signing up with someone else's address gives nobody anything.
@@ -298,7 +299,7 @@ module.exports = async function build(cfg, over = {}) {
   });
 
   // ---------- the operator's view: who pays and what it costs, never anyone's documents ----------
-  app.get('/api/admin', admin, async req => { const d = new Date(now()), m = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); return { ip: req.ip, today: spentToday(), daily: cfg.ai.daily, orgs: db.all("SELECT o.*,(SELECT email FROM users WHERE org_id=o.id AND role='owner' ORDER BY created LIMIT 1) email,(SELECT MAX(seen) FROM users WHERE org_id=o.id) seen,(SELECT COUNT(*) FROM quotes WHERE org_id=o.id) quotes,(SELECT COALESCE(SUM(usd),0) FROM jobs WHERE org_id=o.id AND created>=?) usd,(SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND status='failed' AND created>=?) failed FROM orgs o ORDER BY o.created DESC LIMIT 1000", m, m).map(o => ({ id: o.id, name: o.name, email: o.email, created: o.created, seen: o.seen, quotes: o.quotes, usd: o.usd, failed: o.failed, note: o.note, reads_limit: o.reads_limit, stripe: !!o.stripe_sub, plan: plan(o) })) }; });
+  app.get('/api/admin', admin, async req => { const d = new Date(now()), m = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); return { ip: req.ip, closed: cfg.closed, today: spentToday(), daily: cfg.ai.daily, orgs: db.all("SELECT o.*,(SELECT email FROM users WHERE org_id=o.id AND role='owner' ORDER BY created LIMIT 1) email,(SELECT MAX(seen) FROM users WHERE org_id=o.id) seen,(SELECT COUNT(*) FROM quotes WHERE org_id=o.id) quotes,(SELECT COALESCE(SUM(usd),0) FROM jobs WHERE org_id=o.id AND created>=?) usd,(SELECT COUNT(*) FROM jobs WHERE org_id=o.id AND status='failed' AND created>=?) failed FROM orgs o ORDER BY o.created DESC LIMIT 1000", m, m).map(o => ({ id: o.id, name: o.name, email: o.email, created: o.created, seen: o.seen, quotes: o.quotes, usd: o.usd, failed: o.failed, note: o.note, reads_limit: o.reads_limit, stripe: !!o.stripe_sub, plan: plan(o) })) }; });
   app.post('/api/admin/:id', admin, async req => { const o = org(req.params.id), b = req.body || {}; if (!o) throw fail('not_found', 404); const until = b.until ? Date.parse(b.until + 'T23:59:59Z') : null; if (b.until && !until) throw fail('bad_input'); const lim = b.limit === '' || b.limit == null ? null : E.num(b.limit); if (lim != null && (lim < 0 || lim > 1e6)) throw fail('bad_input');
     if (o.stripe_sub && b.plan !== o.plan) throw fail('paid_by_card', 409); if (!['trial', 'active', 'ended'].includes(b.plan) || b.plan !== 'ended' && !until) throw fail('bad_input');
     db.run('UPDATE orgs SET plan=?,paid_until=?,trial_ends=?,reads_limit=?,note=? WHERE id=?', b.plan, b.plan === 'active' && !o.stripe_sub ? until : o.paid_until, b.plan === 'trial' ? until : o.trial_ends, lim, String(b.note || '').slice(0, 1000), o.id); audit(req.user, 'plan set', `${o.id} ${b.plan} ${b.until || ''}`); return { ok: true }; });
@@ -310,7 +311,7 @@ module.exports = async function build(cfg, over = {}) {
   const html = (rep, x, noindex) => { if (noindex) rep.header('x-robots-tag', 'noindex'); return rep.type('text/html; charset=utf-8').header('cache-control', 'no-cache').send(x); };
   for (const l of ['sk', 'cs', 'en']) { const b = l === 'sk' ? '' : '/' + l; app.get(b || '/', async (q, r) => html(r, pages.home(cfg, l))); for (const k of ['terms', 'privacy', 'dpa']) app.get(`${b}/${k}`, async (q, r) => html(r, pages.legal(cfg, l, k))); }
   app.get('/app', async (q, r) => html(r, pages.app(cfg), true)); app.get('/q/:token', async (q, r) => html(r.header('referrer-policy', 'no-referrer'), pages.quote(cfg), true));
-  app.get('/robots.txt', async (q, r) => r.type('text/plain').send('User-agent: *\nDisallow: /app\nDisallow: /q/\nDisallow: /api/\n'));
+  app.get('/robots.txt', async (q, r) => r.type('text/plain').send(cfg.closed.length ? 'User-agent: *\nDisallow: /\n' : 'User-agent: *\nDisallow: /app\nDisallow: /q/\nDisallow: /api/\n'));
   app.get('/healthz', { config: { rateLimit: false } }, async () => { db.get('SELECT 1 x'); return { ok: true }; });
 
   // ---------- upkeep ----------

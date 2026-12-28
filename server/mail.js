@@ -1,5 +1,5 @@
 'use strict';
-const nodemailer = require('nodemailer');
+const nodemailer = require('nodemailer'), crypto = require('node:crypto');
 const T = {
   sk: { hi: 'Dobrý deň,', ignore: 'Ak ste o to nežiadali vy, túto správu ignorujte.', valid: h => `Odkaz platí ${h} hodín.`,
     verify: ['Potvrďte svoj e-mail', 'kliknutím potvrdíte svoj e-mail a otvoríte svoj účet:'], exists: ['Účet už máte', 'niekto sa pokúsil založiť účet s týmto e-mailom, ale účet už existuje. Prihláste sa tu, alebo si nastavte nové heslo:'],
@@ -16,9 +16,18 @@ const T = {
 };
 const line = s => String(s).replace(/[\r\n\t]+/g, ' ').slice(0, 200);
 module.exports = (cfg, log) => {
-  const tr = cfg.smtp.url ? nodemailer.createTransport(cfg.smtp.url, { connectionTimeout: 15000, socketTimeout: 30000 }) : null;
+  const tr = cfg.smtp.url && cfg.smtp.from ? nodemailer.createTransport(cfg.smtp.url, { connectionTimeout: 15000, socketTimeout: 30000 }) : null;
+  // Railway's smaller plans block SMTP, so mail can also go through Resend over HTTPS
+  async function resend(to, subject, text, key) {
+    const r = await fetch('https://api.resend.com/emails', { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20000), headers: { authorization: `Bearer ${cfg.smtp.resend}`, 'content-type': 'application/json', 'idempotency-key': key }, body: JSON.stringify({ from: cfg.smtp.from, to: to.split(','), subject, text }) });
+    if (r.ok) return; const d = await r.json().catch(() => ({})), e = new Error(`Resend ${r.status}: ${line(d.message || d.name || '')}`); e.code = r.status; e.final = r.status < 500 && r.status !== 429; throw e;
+  }
+  const byWeb = !!(cfg.smtp.resend && cfg.smtp.from);
   async function send(to, subject, text) {
-    if (!tr) { if (!cfg.prod) { api.dev.push({ to, subject, text }); if (api.dev.length > 200) api.dev.shift(); } return; }
+    if (byWeb) { const key = crypto.randomUUID(); for (let i = 0; ; i++) try { return await resend(to, line(subject), text, key); } catch (e) { if (i >= 2 || e.final) { log.error({ err: e.message, code: e.code }, 'mail not sent'); throw e; } await new Promise(r => setTimeout(r, 1500 * (i + 1)).unref()); } }
+    if (!tr) { if (!cfg.prod) { api.dev.push({ to, subject, text }); if (api.dev.length > 200) api.dev.shift(); }
+      else if (/\/app#(verify|reset|invite)=/.test(text)) log.warn({ to, link: text.match(/https:\S+/)[0] }, 'No e-mail account is set up yet. Open this link yourself');   // private mode only: the log belongs to the operator
+      return; }
     for (let i = 0; ; i++) try { return await tr.sendMail({ from: cfg.smtp.from, to, subject: line(subject), text }); } catch (e) { if (i >= 2) { log.error({ err: e.message, code: e.code }, 'mail not sent'); throw e; } await new Promise(r => setTimeout(r, 1500 * (i + 1)).unref()); }
   }
   const body = (t, ...p) => [t.hi, ...p, `${cfg.name}\n${cfg.op.email || cfg.url}`].join('\n\n');
